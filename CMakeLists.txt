@@ -11,6 +11,11 @@ add_message_files(
   IntensityModelParam.msg
 )
 
+add_service_files(
+  FILES
+  SetReflectanceParam.srv
+)
+
 generate_messages(
   DEPENDENCIES
   std_msgs
