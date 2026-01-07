@@ -370,7 +370,7 @@ void loop()
     delayMicroseconds(500);
     // Interval between ToF and intensity sensing. Without this, intensity value becomes unstable
     intensity_sensor.startSensing();
-    delay(5);
+    delayMicroseconds(5000);
     // Interval between startSensing and getProximity. Without this, intensity value becomes 0
   }
   intensity_msg.data = intensity_sensor.getRawProximity();
