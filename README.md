@@ -45,12 +45,14 @@ WrPPS Single Board has 2 type of proximity sensors, a ToF range sensor and a pro
 
 The pin assignment follows the order 1-2-3-4 from the right side, as viewed in the image above, using either ● mark as a reference.
 
-SH Connector<br> Pin No. | Arduino<br>UNO R4 MINIMA | Arduino<br>nano Every
+SH Connector<br> Pin No. | Arduino<br>UNO R4 MINIMA | Arduino<br>nano Every/R4
 :---: | :---: | :---:
 1 | GND | GND
 2 | 3.3V | 3.3V
 3 | SDA | A4 (SDA)
 4 | SCL | A5 (SCL)
+
+If you want to connect the built-in Qwiic connector of Arduino nano R4 to that SH connector, use a [Qwiic cable](https://www.sparkfun.com/flexible-qwiic-cable-200mm.html) or its compatible product (e.g., [SH 4P reverse cable](https://ja.aliexpress.com/item/1005007218127653.html)).
 
 
 ### Arduino Boards
@@ -59,13 +61,13 @@ The following models of the Arduino series have been confirmed to work.
 
 - Arduino UNO R4 MINIMA
 - Arduino nano Every
+- Arduino nano R4
 
 The following Arduino board models were found to be **incompatible**. ( https://github.com/tork-a/wrpps_ros/issues/1 )
 
 - Arduino LEONARDO
 - Arduino UNO R3
 - Arduino nano
-- Arduino nano R4
 - Arduino DUE
 
 <br>
@@ -181,6 +183,7 @@ rosrun rosserial_arduino make_libraries.py .
 
 Upload WrPPS Sketch [wrpps_single_board_driver.ino](arduino/wrpps_single_board_driver/wrpps_single_board_driver.ino) to your Arduino.
 The Sketch is included in `arduino / wrpps_sigle_board_driver` folder of this wrpps_ros package.
+If you connected WrPPS Single Board to the built-in Qwiic connector of Arduino nano R4, change the `WIRE` definition in the Sketch before uploading.
 
 ``` bash
 source ~/wrpps_ws/devel/setup.bash

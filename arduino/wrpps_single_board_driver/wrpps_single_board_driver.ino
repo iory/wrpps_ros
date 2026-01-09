@@ -41,6 +41,9 @@
 #include "Adafruit_VL53L0X.h"  // Search and install Adafruit_VL53L0X on library manager of Arduino IDE
 // https://github.com/adafruit/Adafruit_VL53L0X
 
+#define WIRE Wire
+// #define WIRE Wire1  // e.g., built-in Qwiic connector of Arduino Nano R4 (https://docs.arduino.cc/tutorials/nano-r4/user-manual/#ic-overview)
+
 // TODO: Use https://github.com/sparkfun/SparkFun_VCNL4040_Arduino_Library
 //       Naive usage of that library seems to make starting/stopping sensor slow
 class VCNL4040
@@ -111,14 +114,14 @@ public:
   //Reads a two byte value from a command register
   unsigned int readFromCommandRegister(byte commandCode)
   {
-    Wire.beginTransmission(VCNL4040_ADDR);
-    Wire.write(commandCode);
-    Wire.endTransmission(false); //Send a restart command. Do not release bus.
+    WIRE.beginTransmission(VCNL4040_ADDR);
+    WIRE.write(commandCode);
+    WIRE.endTransmission(false); //Send a restart command. Do not release bus.
 
-    Wire.requestFrom(VCNL4040_ADDR, 2); //Command codes have two bytes stored in them
+    WIRE.requestFrom(VCNL4040_ADDR, 2); //Command codes have two bytes stored in them
 
-    unsigned int data = Wire.read();
-    data |= Wire.read() << 8;
+    unsigned int data = WIRE.read();
+    data |= WIRE.read() << 8;
 
     return (data);
   }
@@ -126,11 +129,11 @@ public:
   //Write a two byte value to a Command Register
   void writeToCommandRegister(byte commandCode, byte lowVal, byte highVal)
   {
-    Wire.beginTransmission(VCNL4040_ADDR);
-    Wire.write(commandCode);
-    Wire.write(lowVal); //Low byte of command
-    Wire.write(highVal); //High byte of command
-    Wire.endTransmission(); //Release bus
+    WIRE.beginTransmission(VCNL4040_ADDR);
+    WIRE.write(commandCode);
+    WIRE.write(lowVal); //Low byte of command
+    WIRE.write(highVal); //High byte of command
+    WIRE.endTransmission(); //Release bus
   }
 
   unsigned int getRawProximity()
@@ -253,14 +256,14 @@ void setup()
     tof_period = TOF_PERIOD_MAX;
   }
 
-  Wire.begin();
-  // Wire.setClock(400000);
+  WIRE.begin();
+  // WIRE.setClock(400000);
   // Increasing I2C bus speed to 400kHz makes communication unstable on Arduino Nano Every
 
   intensity_sensor.init();
   intensity_sensor.stopSensing();
 
-  if (!tof_sensor.begin())
+  if (!tof_sensor.begin(VL53L0X_I2C_ADDR, false, &WIRE))
   {
     nh.logerror("Failed to boot VL53L0X");
     while (1);
@@ -370,7 +373,7 @@ void loop()
     delayMicroseconds(500);
     // Interval between ToF and intensity sensing. Without this, intensity value becomes unstable
     intensity_sensor.startSensing();
-    delay(5);
+    delayMicroseconds(5000);
     // Interval between startSensing and getProximity. Without this, intensity value becomes 0
   }
   intensity_msg.data = intensity_sensor.getRawProximity();
