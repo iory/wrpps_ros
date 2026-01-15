@@ -35,6 +35,8 @@ import math
 from force_proximity_ros.msg import ProximityStamped
 from sensor_msgs.msg import Range
 from wrpps_ros.msg import IntensityModelParam
+from wrpps_ros.srv import SetReflectanceParam
+from wrpps_ros.srv import SetReflectanceParamResponse
 from std_srvs.srv import Trigger
 from std_srvs.srv import TriggerResponse
 import rospy
@@ -77,6 +79,7 @@ class IntensityModelAcquisition(object):
         self.i_diff_queue = []
         self.i_tm_queue = []
         self.is_latest_rng_published = True
+        self.is_refl_param_locked = False
 
         # Distance converted from intensity
         self.pub_range_i = rospy.Publisher(
@@ -97,6 +100,8 @@ class IntensityModelAcquisition(object):
             '~set_init_intensity', Trigger, self._set_init_intensity)
         self.reset_refl_param_srv = rospy.Service(
             '~reset_reflectance_param', Trigger, self._reset_refl_param)
+        self.set_refl_param_srv = rospy.Service(
+            '~set_reflectance_param', SetReflectanceParam, self._set_refl_param)
 
     def _intensity_cb(self, msg):
         if self.use_i_average:
@@ -106,7 +111,8 @@ class IntensityModelAcquisition(object):
         if self.i_init_value is None:
             rospy.logwarn_throttle(
                 10,
-                '[{}] Init prox is not set, so skipping'.format(
+                '[{}] Init prox is not set, '
+                'so skipping all calculation'.format(
                     rospy.get_name())
             )
             return
@@ -209,7 +215,16 @@ class IntensityModelAcquisition(object):
         if self.i_diff_from_init is None:
             rospy.logwarn_throttle(
                 10,
-                '[{}] Prox diff_from_init is not set, so skipping'.format(
+                '[{}] Prox diff_from_init is not set, '
+                'so skipping calculation of refl. param'.format(
+                    rospy.get_name())
+            )
+            return
+        if self.is_refl_param_locked:
+            rospy.logwarn_throttle(
+                10,
+                '[{}] Refl. param is locked, '
+                'so skipping its calculation'.format(
                     rospy.get_name())
             )
             return
@@ -241,7 +256,17 @@ class IntensityModelAcquisition(object):
 
     def _reset_refl_param(self, req):
         self.i_refl_param = None
+        self.is_refl_param_locked = False
         return TriggerResponse(success=True)
+
+    def _set_refl_param(self, req):
+        param = req.reflectance_param
+        if param >= 0:
+            self.i_refl_param = param
+        else:
+            self.i_refl_param = None
+        self.is_refl_param_locked = req.lock
+        return SetReflectanceParamResponse(success=True)
 
 
 if __name__ == '__main__':

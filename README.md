@@ -560,3 +560,10 @@ success: True
 message: ''
 $
 ```
+
+#### Reset/set the Reflectance Parameter Used in `Range` Conversion
+
+- `$(arg sensor_name)/intensity_model_acquisition/reset_reflectance_param` (`std_srvs/Trigger`)
+  - Reset the reflectance parameter used in the conversion from the intensity sensor to the range value. This service restores the state before the calibration is completed.
+- `$(arg sensor_name)/intensity_model_acquisition/set_reflectance_param` (`wrpps_ros/SetReflectanceParam`)
+  - Set the reflectance parameter to an arbitrary value. `reflectance_param` field contains the new parameter value. If a negative value is provided, the parameter is just reset. If `lock` field contains `true`, the parameter is locked until this service is called with `lock: false` or `reset_reflectance_param` service is called.
