@@ -75,8 +75,16 @@ The following Arduino board models were found to be **incompatible**. ( https://
 
 ## System Requirement
 
-- Ubuntu 20.04
-- ROS Noetic
+- Ubuntu 20.04 + ROS Noetic
+- Ubuntu 22.04 + ROS One
+- Ubuntu 24.04 + ROS One
+
+For instructions on how to install ROS One, please refer to the web page at the link below.
+
+- [Bielefeld University ROS One package repository](https://ros.packages.techfak.net/
+)
+  - https://ros.packages.techfak.net/
+    - Install instructions to use ROS One:
 
 <br>
 
@@ -106,6 +114,13 @@ chmod a+x arduino-ide_2.3.6_Linux_64bit.AppImage
 ./arduino-ide_2.3.6_Linux_64bit.AppImage
 ```
 
+- Tips for errors
+  - If you get an error message like `error while loading shared libraries: libfuse.so.2: cannot open shared object file: No such file or directory`, install `libfuse2` or `libfuse2t64` with commands below.
+    - Ubuntu 22.04: `sudo apt install libfuse2`
+    - Ubuntu 24.04: `sudo apt install libfuse2t64`
+  - If you get an error message like `The SUID sandbox helper binary was ...`, use option `--no-sandbox` to install the AppImage as shown below.
+    - `./arduino-ide_2.3.6_Linux_64bit.AppImage --no-sandbox`
+
 Search and install **Adafruit_VL53L0X** in **Library Manager** of Arduino IDE.
 
 If you use a R4 type Arduino board, install Board Package.
@@ -131,6 +146,11 @@ sudo ./post_install.sh
 
 
 ### Clone and Build wrpps_ros and FA-I-sensor packages
+
+- **Note:**
+  1. If using ROS One, replace `noetic` with `one` in the command below.
+  2. If `git` is not already installed, please install it by running `sudo apt install git`.
+  3. If `catkin tools` are not already installed, please install them by running `sudo apt install python3-catkin-tools`.
 
 ``` bash
 source /opt/ros/noetic/setup.bash
@@ -163,6 +183,9 @@ source ~/wrpps_ros/devel/setup.bash
 env | grep ROS
 ```
 
+- **Note:**
+  - If using ROS One, replace `noetic` with `one` above.
+
 This modified `.bashrc` file will set up environments for using ROS and the workspace that includes `wrpps_ros` every time you start the terminal from the next time.
 
 
@@ -183,7 +206,9 @@ rosrun rosserial_arduino make_libraries.py .
 
 Upload WrPPS Sketch [wrpps_single_board_driver.ino](arduino/wrpps_single_board_driver/wrpps_single_board_driver.ino) to your Arduino.
 The Sketch is included in `arduino / wrpps_sigle_board_driver` folder of this wrpps_ros package.
-If you connected WrPPS Single Board to the built-in Qwiic connector of Arduino nano R4, change the `WIRE` definition in the Sketch before uploading.
+
+- **Note:**
+  - If you connected WrPPS Single Board to the built-in Qwiic connector of Arduino nano R4, change the `WIRE` definition in the Sketch before uploading.
 
 ``` bash
 source ~/wrpps_ws/devel/setup.bash
