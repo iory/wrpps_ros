@@ -38,6 +38,7 @@
 #include <std_msgs/Empty.h>
 #include <std_msgs/Float32.h>
 #include <std_msgs/UInt32.h>
+#include <sensor_msgs/Imu.h>
 #include "Adafruit_VL53L0X.h"  // Search and install Adafruit_VL53L0X on library manager of Arduino IDE
 // https://github.com/adafruit/Adafruit_VL53L0X
 
@@ -176,11 +177,70 @@ public:
 #define TOF_PERIOD_MIN 25  // rate: 40
 #define TOF_PERIOD_MAX 200  // rate: 5
 
+// QMI8658 IMU (sold as "Tokmas ICM-42688-PC" but silicon-level a QMI8658).
+// Optional: if WHO_AM_I doesn't match at boot, the IMU topic is simply
+// never advertised so this firmware also works on bare boards.
+namespace qmi
+{
+const uint8_t ADDR             = 0x6B;
+const uint8_t REG_WHO_AM_I     = 0x00;
+const uint8_t REG_CTRL1        = 0x02;
+const uint8_t REG_CTRL2        = 0x03;
+const uint8_t REG_CTRL3        = 0x04;
+const uint8_t REG_CTRL5        = 0x06;
+const uint8_t REG_CTRL7        = 0x08;
+const uint8_t REG_RESET        = 0x60;
+const uint8_t REG_AX_L         = 0x35;
+const uint8_t WHO_AM_I_VALUE   = 0x05;
+const float   ACC_LSB_PER_G    = 4096.0f;
+const float   GYRO_LSB_PER_DPS = 16.0f;
+const float   G_MPS2           = 9.80665f;
+const float   DEG2RAD          = 0.017453292519943295f;
+}
+
+static bool qmiReadBytes(uint8_t reg, uint8_t* buf, size_t len)
+{
+  WIRE.beginTransmission(qmi::ADDR);
+  WIRE.write(reg);
+  if (WIRE.endTransmission(false) != 0) return false;
+  if (WIRE.requestFrom((int)qmi::ADDR, (int)len) < (int)len) return false;
+  for (size_t i = 0; i < len; ++i) buf[i] = WIRE.read();
+  return true;
+}
+
+static bool qmiWriteReg(uint8_t reg, uint8_t val)
+{
+  WIRE.beginTransmission(qmi::ADDR);
+  WIRE.write(reg);
+  WIRE.write(val);
+  return WIRE.endTransmission() == 0;
+}
+
+static bool qmiProbeAndInit()
+{
+  uint8_t who = 0;
+  if (!qmiReadBytes(qmi::REG_WHO_AM_I, &who, 1)) return false;
+  if (who != qmi::WHO_AM_I_VALUE) return false;
+  qmiWriteReg(qmi::REG_RESET, 0xB0); delay(15);
+  qmiWriteReg(qmi::REG_CTRL7, 0x00); delay(5);
+  qmiWriteReg(qmi::REG_CTRL1, 0x40);
+  qmiWriteReg(qmi::REG_CTRL2, 0x23);  // ±8g, 1kHz
+  qmiWriteReg(qmi::REG_CTRL3, 0x73);  // ±2048dps, 1kHz
+  qmiWriteReg(qmi::REG_CTRL5, 0x00);  // LPF off
+  qmiWriteReg(qmi::REG_CTRL7, 0x03);  // aEN | gEN
+  delay(200);
+  return true;
+}
+
 ros::NodeHandle nh;
 std_msgs::UInt32 intensity_msg;
 std_msgs::Float32 tof_msg;
+sensor_msgs::Imu imu_msg;
 ros::Publisher intensity_pub("~output/proximity_intensity/raw", &intensity_msg);
 ros::Publisher tof_pub("~output/range_tof/raw", &tof_msg);
+ros::Publisher imu_pub("~output/imu", &imu_msg);
+bool imu_present;
+char imu_frame_id_buf[64] = "imu_frame";
 
 std_msgs::Empty got_en_msg;
 ros::Publisher got_en_pub("~got_enabling_command", &got_en_msg);
@@ -210,6 +270,14 @@ ros::Subscriber<std_msgs::Bool> enable_tof_sub("~enable_tof", &enableTofCb);
 // Multi request subs share single response pub to avoid "Lost sync with device, restarting..." by reducing pub number,
 // so you should not publish to different request sub before getting response from sub you previously published to
 
+bool enable_imu_command;
+void enableImuCb(const std_msgs::Bool& msg)
+{
+  enable_imu_command = msg.data;
+  got_en_pub.publish(&got_en_msg);
+}
+ros::Subscriber<std_msgs::Bool> enable_imu_sub("~enable_imu", &enableImuCb);
+
 unsigned long start_tm;
 VCNL4040 intensity_sensor;
 Adafruit_VL53L0X tof_sensor;
@@ -217,6 +285,14 @@ uint16_t tof_period;  // inter-measurement period of ToF in ms
 
 void setup()
 {
+  // Bring up I2C *before* the rosserial handshake so we can probe the IMU
+  // and advertise its publisher in the same handshake. rosserial's host
+  // only learns about publishers that exist when `connected()` flips
+  // true; later `nh.advertise()` calls produce "Tried to publish before
+  // configured" errors and trigger a sync loss.
+  WIRE.begin();
+  imu_present = qmiProbeAndInit();
+
   nh.getHardware()->setBaud(115200);
   // cf. https://arduino.stackexchange.com/questions/296/how-high-of-a-baud-rate-can-i-go-without-errors
   //     http://wormfood.net/avrbaudcalc.php
@@ -225,10 +301,16 @@ void setup()
   nh.advertise(intensity_pub);
   nh.advertise(tof_pub);
   nh.advertise(got_en_pub);
+  if (imu_present)
+  {
+    nh.advertise(imu_pub);
+  }
   enable_int_command = true;
   nh.subscribe(enable_int_sub);
   enable_tof_command = true;
   nh.subscribe(enable_tof_sub);
+  enable_imu_command = true;
+  nh.subscribe(enable_imu_sub);
   while (!nh.connected())
   {
     nh.spinOnce();
@@ -256,7 +338,6 @@ void setup()
     tof_period = TOF_PERIOD_MAX;
   }
 
-  WIRE.begin();
   // WIRE.setClock(400000);
   // Increasing I2C bus speed to 400kHz makes communication unstable on Arduino Nano Every
 
@@ -278,6 +359,18 @@ void setup()
   // TODO: Fix stopRangeContinuous to notify error
   // TODO: Try to reset VL53L0X for recovering from momentary I2C error
   enable_tof_state = false;
+
+  if (imu_present)
+  {
+    // Pull the per-board frame_id straight from rosparam so we can publish
+    // sensor_msgs/Imu directly without a Python republisher in between.
+    char* imu_frame_id_arr[1] = {imu_frame_id_buf};
+    (void)nh.getParam("~imu_frame_id", imu_frame_id_arr, 1);
+    imu_msg.header.frame_id = imu_frame_id_buf;
+    // REP-145: orientation not provided → covariance[0] = -1.
+    imu_msg.orientation_covariance[0] = -1.0;
+  }
+
   start_tm = millis();
 }
 
@@ -379,6 +472,28 @@ void loop()
   intensity_msg.data = intensity_sensor.getRawProximity();
   intensity_sensor.stopSensing();
   intensity_pub.publish(&intensity_msg);
+
+  if (imu_present && enable_imu_command)
+  {
+    uint8_t raw[12];
+    if (qmiReadBytes(qmi::REG_AX_L, raw, 12))
+    {
+      int16_t ax = (int16_t)((raw[1]  << 8) | raw[0]);
+      int16_t ay = (int16_t)((raw[3]  << 8) | raw[2]);
+      int16_t az = (int16_t)((raw[5]  << 8) | raw[4]);
+      int16_t gx = (int16_t)((raw[7]  << 8) | raw[6]);
+      int16_t gy = (int16_t)((raw[9]  << 8) | raw[8]);
+      int16_t gz = (int16_t)((raw[11] << 8) | raw[10]);
+      imu_msg.header.stamp = nh.now();
+      imu_msg.linear_acceleration.x = ax * qmi::G_MPS2 / qmi::ACC_LSB_PER_G;
+      imu_msg.linear_acceleration.y = ay * qmi::G_MPS2 / qmi::ACC_LSB_PER_G;
+      imu_msg.linear_acceleration.z = az * qmi::G_MPS2 / qmi::ACC_LSB_PER_G;
+      imu_msg.angular_velocity.x    = gx * qmi::DEG2RAD / qmi::GYRO_LSB_PER_DPS;
+      imu_msg.angular_velocity.y    = gy * qmi::DEG2RAD / qmi::GYRO_LSB_PER_DPS;
+      imu_msg.angular_velocity.z    = gz * qmi::DEG2RAD / qmi::GYRO_LSB_PER_DPS;
+      imu_pub.publish(&imu_msg);
+    }
+  }
 
   nh.spinOnce();
 }

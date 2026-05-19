@@ -7,6 +7,7 @@
   <arg name="baud" default="115200" />
   <arg name="intensity_frame_id" default="$(arg sensor_name)_intensity_frame" />
   <arg name="tof_frame_id" default="$(arg sensor_name)_tof_frame" />
+  <arg name="imu_frame_id" default="$(arg sensor_name)_imu_frame" />
   <arg name="rate" default="40" />
 
   <arg name="tof_field_of_view" default="0.44" />
@@ -25,6 +26,7 @@
         port: $(arg port)
         baud: $(arg baud)
         rate: $(arg rate)
+        imu_frame_id: $(arg imu_frame_id)
       </rosparam>
     </node>
 
@@ -38,6 +40,7 @@
         sensor_enabling_topics:
           - driver/enable_intensity
           - driver/enable_tof
+          - driver/enable_imu
         got_enabling_command_topic: driver/got_enabling_command
       </rosparam>
     </node>
@@ -64,6 +67,10 @@
         max_range: $(arg tof_max_range)
       </rosparam>
     </node>
+    <!-- The Arduino sketch publishes sensor_msgs/Imu directly on
+         driver/output/imu (frame_id picked up from ~imu_frame_id at boot)
+         when a QMI8658 is detected; on bare boards the topic is simply
+         never advertised. No republisher node is needed. -->
 
     <include file="$(find wrpps_ros)/launch/intensity_model_acquisition.launch">
       <arg name="input_intensity" value="driver/output/proximity_intensity" />
