@@ -238,9 +238,8 @@ std_msgs::Float32 tof_msg;
 sensor_msgs::Imu imu_msg;
 ros::Publisher intensity_pub("~output/proximity_intensity/raw", &intensity_msg);
 ros::Publisher tof_pub("~output/range_tof/raw", &tof_msg);
-ros::Publisher imu_pub("~output/imu", &imu_msg);
+ros::Publisher imu_pub("~output/imu/raw", &imu_msg);
 bool imu_present;
-char imu_frame_id_buf[64] = "imu_frame";
 
 std_msgs::Empty got_en_msg;
 ros::Publisher got_en_pub("~got_enabling_command", &got_en_msg);
@@ -291,6 +290,8 @@ void setup()
   // true; later `nh.advertise()` calls produce "Tried to publish before
   // configured" errors and trigger a sync loss.
   WIRE.begin();
+  // WIRE.setClock(400000);
+  // Increasing I2C bus speed to 400kHz makes communication unstable on Arduino Nano Every
   imu_present = qmiProbeAndInit();
 
   nh.getHardware()->setBaud(115200);
@@ -338,9 +339,6 @@ void setup()
     tof_period = TOF_PERIOD_MAX;
   }
 
-  // WIRE.setClock(400000);
-  // Increasing I2C bus speed to 400kHz makes communication unstable on Arduino Nano Every
-
   intensity_sensor.init();
   intensity_sensor.stopSensing();
 
@@ -362,11 +360,7 @@ void setup()
 
   if (imu_present)
   {
-    // Pull the per-board frame_id straight from rosparam so we can publish
-    // sensor_msgs/Imu directly without a Python republisher in between.
-    char* imu_frame_id_arr[1] = {imu_frame_id_buf};
-    (void)nh.getParam("~imu_frame_id", imu_frame_id_arr, 1);
-    imu_msg.header.frame_id = imu_frame_id_buf;
+    imu_msg.header.frame_id = "imu";
     // REP-145: orientation not provided → covariance[0] = -1.
     imu_msg.orientation_covariance[0] = -1.0;
   }
